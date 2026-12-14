@@ -1,0 +1,82 @@
+env: prod
+use_autoloader: true
+write_mode: unity_catalog
+
+secrets:
+  scope: ecom-pipeline-prod
+  # Referenced via dbutils.secrets.get(scope, key) on Databricks; no secrets committed.
+  keys:
+    api_token: ecom_api_token
+    db_password: mysql_orders_password
+
+catalog: ecom_prod
+
+paths:
+  raw_base: /Volumes/ecom_prod/raw/landing
+  warehouse_base: /Volumes/ecom_prod/lakehouse
+  checkpoint_base: /Volumes/ecom_prod/raw/checkpoints
+  export_base: /Volumes/ecom_prod/exports
+
+sources:
+  orders:
+    path: /Volumes/ecom_prod/raw/landing/orders
+    format: csv
+    checkpoint: /Volumes/ecom_prod/raw/checkpoints/bronze_orders
+  customers:
+    path: /Volumes/ecom_prod/raw/landing/customers
+    format: json
+    checkpoint: /Volumes/ecom_prod/raw/checkpoints/bronze_customers
+  events:
+    path: /Volumes/ecom_prod/raw/landing/events
+    format: json
+    checkpoint: /Volumes/ecom_prod/raw/checkpoints/bronze_events
+
+tables:
+  bronze_orders:
+    name: ecom_prod.bronze.bronze_orders
+    path: /Volumes/ecom_prod/lakehouse/bronze/orders
+  bronze_customers:
+    name: ecom_prod.bronze.bronze_customers
+    path: /Volumes/ecom_prod/lakehouse/bronze/customers
+  bronze_events:
+    name: ecom_prod.bronze.bronze_events
+    path: /Volumes/ecom_prod/lakehouse/bronze/events
+  silver_orders:
+    name: ecom_prod.silver.silver_orders
+    path: /Volumes/ecom_prod/lakehouse/silver/orders
+  silver_customers:
+    name: ecom_prod.silver.silver_customers
+    path: /Volumes/ecom_prod/lakehouse/silver/customers
+  silver_events:
+    name: ecom_prod.silver.silver_events
+    path: /Volumes/ecom_prod/lakehouse/silver/events
+  gold_daily_sales:
+    name: ecom_prod.gold.gold_daily_sales
+    path: /Volumes/ecom_prod/lakehouse/gold/daily_sales
+  gold_customer_features:
+    name: ecom_prod.gold.gold_customer_features
+    path: /Volumes/ecom_prod/lakehouse/gold/customer_features
+  gold_customer_features_json_view:
+    name: ecom_prod.gold.gold_customer_features_llm_view
+    path: /Volumes/ecom_prod/exports/customer_features_llm.jsonl
+  gold_daily_sales_json_export:
+    name: ecom_prod.gold.gold_daily_sales_json_export
+    path: /Volumes/ecom_prod/exports/daily_sales.json
+  pipeline_status_export:
+    name: ecom_prod.gold.pipeline_status_export
+    path: /Volumes/ecom_prod/exports/pipeline_status.json
+
+quality:
+  max_null_email_ratio: 0.10
+  max_null_order_region_ratio: 0.02
+  max_orphan_event_ratio: 0.01
+  max_freshness_hours: 24
+  min_row_counts:
+    bronze_orders: 100
+    silver_orders: 100
+    gold_daily_sales: 1
+    bronze_customers: 50
+    silver_customers: 50
+    bronze_events: 100
+    silver_events: 100
+    gold_customer_features: 50

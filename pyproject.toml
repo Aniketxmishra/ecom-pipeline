@@ -1,0 +1,10 @@
+[project]
+name = "ecom-pipeline"
+version = "0.1.0"
+description = "End-to-end e-commerce Databricks PySpark & Delta Lake pipeline"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-v"
