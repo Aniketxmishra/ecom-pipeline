@@ -152,6 +152,36 @@ Open http://127.0.0.1:8000 in your browser to:
 - Search **AI-Ready Customer Features** (`gold_customer_features`) and copy grounded LLM prompt payloads
 - **Regenerate Demo Data**, trigger **PySpark Pipeline Stages**, and review **Data Quality Gate** results live
 
+## Docker & Cloud Deployment (Render / Railway / Cloud Run)
+
+The repository includes a production [Dockerfile](Dockerfile), [.dockerignore](.dockerignore), and [render.yaml](render.yaml) Blueprint (Python 3.11 + OpenJDK 17 + pre-cached Delta Lake JARs + pre-populated demo snapshots).
+
+### Local Docker
+
+```powershell
+docker build -t ecom-pipeline:latest .
+docker run -p 8000:8000 ecom-pipeline:latest
+```
+
+### Deploy to Render (via `render.yaml`)
+
+1. Sign in to [Render](https://render.com) and choose **New + → Blueprint**.
+2. Connect your `Aniketxmishra/ecom-pipeline` GitHub repository — Render reads `render.yaml`, builds the Docker image, and exposes `/healthz` automatically.
+   > **Note:** Spark + Java requires at least ~1.5–2 GB RAM when running live pipeline stages from the UI (`plan: standard` in `render.yaml`).
+
+### Deploy to Railway or Google Cloud Run
+
+- **Railway:** Create a new project from `Aniketxmishra/ecom-pipeline` — Railway detects the `Dockerfile` and binds `$PORT` automatically.
+- **Google Cloud Run:**
+
+```bash
+gcloud run deploy ecom-lakehouse-dashboard \
+  --source . \
+  --port 8000 \
+  --memory 2Gi \
+  --allow-unauthenticated
+```
+
 ## Deploying to Databricks
 
 - **Secrets:** Never commit credentials. `config/prod.yaml` references secret scope `ecom-pipeline-prod` and key names only; `src/common/config.py` reads them via `dbutils.secrets.get(scope, key)`.
