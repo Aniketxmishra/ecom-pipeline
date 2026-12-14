@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import mimetypes
+import os
 import subprocess
 import sys
 import threading
@@ -409,6 +410,9 @@ def make_handler(config: PipelineConfig, job_manager: JobManager, frontend_dir: 
             parsed = urlparse(self.path)
             qs = parse_qs(parsed.query)
 
+            if parsed.path == "/healthz":
+                self._send_json({"status": "ok", "env": config.env})
+                return
             if parsed.path == "/api/overview":
                 self._send_json(build_overview_payload(config))
                 return
@@ -479,9 +483,9 @@ def create_server(host: str = "127.0.0.1", port: int = 8000, env: str = "dev") -
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the E-Commerce Lakehouse Web Dashboard.")
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--env", default="dev", choices=["dev", "prod"])
+    parser.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")))
+    parser.add_argument("--env", default=os.environ.get("ECOM_ENV", "dev"), choices=["dev", "prod"])
     args = parser.parse_args()
 
     server = create_server(host=args.host, port=args.port, env=args.env)

@@ -127,6 +127,10 @@ def _get(port: int, path: str) -> tuple[int, bytes]:
 
 
 def test_dashboard_overview_sales_customers_and_static(dashboard_port: int) -> None:
+    status, body = _get(dashboard_port, "/healthz")
+    assert status == 200
+    assert json.loads(body.decode("utf-8"))["status"] == "ok"
+
     status, body = _get(dashboard_port, "/")
     assert status == 200
     assert "E-Commerce Lakehouse Pipeline" in body.decode("utf-8")
