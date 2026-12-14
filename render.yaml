@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: ecom-lakehouse-dashboard
+    runtime: docker
+    plan: standard
+    healthCheckPath: /healthz
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: ECOM_ENV
+        value: dev
