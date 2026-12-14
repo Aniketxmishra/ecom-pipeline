@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-Commerce Lakehouse Pipeline</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">Δ</div>
+        <div>
+          <h1>E-Commerce Lakehouse Pipeline</h1>
+          <p class="subtitle">Databricks Medallion Architecture · PySpark · Delta Lake · AI-Ready Features</p>
+        </div>
+      </div>
+      <div class="topbar-meta">
+        <span class="pill" id="env-pill">env: dev</span>
+        <span class="pill pill-muted" id="last-run-pill">Loading status…</span>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="architecture">Architecture &amp; Schema</button>
+      <button class="tab" data-tab="analytics">BI Analytics (Gold Sales)</button>
+      <button class="tab" data-tab="customers">AI &amp; Customer Features</button>
+      <button class="tab" data-tab="runner">Pipeline Runner &amp; Quality</button>
+    </nav>
+
+    <main class="content">
+      <!-- TAB 1: ARCHITECTURE & EXPLANATION -->
+      <section class="panel active" id="tab-architecture">
+        <div class="hero-grid">
+          <div class="card">
+            <h2>What This Pipeline Does</h2>
+            <p class="lead">
+              An end-to-end medallion pipeline ingesting noisy e-commerce exports (duplicate CSV orders,
+              multi-batch customer JSON feeds, and clickstream logs with orphan records) into clean,
+              idempotent Delta tables and an LLM-ready customer feature view.
+            </p>
+            <div class="raw-cards" id="raw-sources-grid"></div>
+          </div>
+          <div class="card">
+            <h2>Key Engineering Guarantees</h2>
+            <ul class="guarantees">
+              <li><strong>Pure DataFrame Functions:</strong> Every Silver and Gold transform takes and returns PySpark DataFrames with zero side effects.</li>
+              <li><strong>Explicit Schemas:</strong> Zero schema inference; every layer enforces a typed <code>StructType</code> contract.</li>
+              <li><strong>Idempotent Reruns:</strong> Bronze uses <code>replaceWhere</code> / <code>MERGE</code>; Silver and Gold upsert cleanly via Delta <code>MERGE</code>.</li>
+              <li><strong>Fail-Closed Quality Gates:</strong> Row counts, null ratios, PK uniqueness, referential integrity, and freshness halt downstream stages on failure.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Interactive Medallion Lineage</h2>
+            <span class="hint">Click any table below to inspect its grain, primary key, transformations, and explicit schema</span>
+          </div>
+          <div class="lineage-board" id="lineage-board"></div>
+        </div>
+
+        <div class="card" id="table-inspector">
+          <div class="card-header">
+            <div>
+              <span class="layer-tag" id="insp-layer">BRONZE</span>
+              <h2 id="insp-name" class="inline-title">Select a table above</h2>
+            </div>
+            <div class="insp-stats">
+              <span><strong>Rows:</strong> <span id="insp-rows">—</span></span>
+              <span><strong>Primary Key:</strong> <code id="insp-pk">—</code></span>
+            </div>
+          </div>
+          <p id="insp-desc" class="muted"></p>
+          <div class="insp-grid">
+            <div>
+              <h3>Grain &amp; Transformations</h3>
+              <p><strong>Grain:</strong> <span id="insp-grain">—</span></p>
+              <ul id="insp-transforms" class="transform-list"></ul>
+            </div>
+            <div>
+              <h3>Explicit Schema</h3>
+              <div class="table-wrap compact">
+                <table>
+                  <thead>
+                    <tr><th>Column</th><th>Spark Type</th><th>Nullable</th></tr>
+                  </thead>
+                  <tbody id="insp-schema-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: BI ANALYTICS -->
+      <section class="panel" id="tab-analytics">
+        <div class="toolbar">
+          <div>
+            <h2>Daily Regional Sales (<code>gold_daily_sales</code>)</h2>
+            <p class="muted">Grain: <code>order_date</code> + <code>region</code> · Revenue computed on completed orders</p>
+          </div>
+          <div class="filter-pills" id="sales-region-pills"></div>
+        </div>
+
+        <div class="kpi-grid" id="sales-kpis"></div>
+
+        <div class="charts-grid">
+          <div class="card">
+            <div class="card-header">
+              <h3>Daily Net Revenue Trend (USD)</h3>
+              <span class="hint" id="sales-chart-range"></span>
+            </div>
+            <div id="sales-line-chart" class="svg-chart"></div>
+          </div>
+          <div class="card">
+            <h3>Revenue by Region</h3>
+            <div id="sales-region-bars" class="bar-list"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Daily Sales Breakdown</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Region</th>
+                  <th>Orders</th>
+                  <th>Completed</th>
+                  <th>Cancelled / Refunded</th>
+                  <th>Unique Customers</th>
+                  <th>Gross Revenue</th>
+                  <th>Discount</th>
+                  <th>Net Revenue</th>
+                  <th>AOV</th>
+                </tr>
+              </thead>
+              <tbody id="sales-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: AI & CUSTOMER FEATURES -->
+      <section class="panel" id="tab-customers">
+        <div class="toolbar">
+          <div>
+            <h2>AI-Ready Customer Features (<code>gold_customer_features</code>)</h2>
+            <p class="muted">ML feature table + JSON view exported to <code>data/exports/customer_features_llm.jsonl</code></p>
+          </div>
+          <div class="filters-row">
+            <input type="search" id="cust-search" placeholder="Search customer ID or summary…" />
+            <select id="cust-region">
+              <option value="ALL">All Regions</option>
+              <option value="NA">NA</option>
+              <option value="EMEA">EMEA</option>
+              <option value="APAC">APAC</option>
+              <option value="LATAM">LATAM</option>
+            </select>
+            <select id="cust-tier">
+              <option value="ALL">All Tiers</option>
+              <option value="platinum">Platinum</option>
+              <option value="gold">Gold</option>
+              <option value="silver">Silver</option>
+              <option value="bronze">Bronze</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="customer-kpis"></div>
+
+        <div class="split-grid">
+          <div class="card">
+            <h3>Customer Profiles (<span id="cust-match-count">0</span>)</h3>
+            <div class="table-wrap tall">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Region</th>
+                    <th>Tier</th>
+                    <th>Orders</th>
+                    <th>Spend</th>
+                    <th>Recency</th>
+                    <th>Avg Session</th>
+                  </tr>
+                </thead>
+                <tbody id="customers-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>LLM Prompt &amp; JSON Context</h3>
+              <button class="btn btn-secondary" id="copy-prompt-btn">Copy LLM Prompt</button>
+            </div>
+            <div id="cust-summary-box" class="summary-callout">Select a customer row to inspect their AI-ready feature summary and JSON payload.</div>
+            <h4>Structured JSON Payload</h4>
+            <pre id="cust-json-pre" class="code-box">{}</pre>
+            <h4>Generated LLM Prompt Preview</h4>
+            <pre id="cust-prompt-pre" class="code-box"></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: PIPELINE RUNNER & QUALITY -->
+      <section class="panel" id="tab-runner">
+        <div class="runner-grid">
+          <div class="card">
+            <h2>1. Seeded Demo Data Generator</h2>
+            <p class="muted">Re-generate deterministic raw CSV &amp; JSON sources under <code>data/raw/</code> with realistic duplicates, nulls, and orphan events.</p>
+            <div class="form-row">
+              <label>Seed <input type="number" id="gen-seed" value="42" /></label>
+              <label>Customers <input type="number" id="gen-customers" value="500" min="10" max="5000" /></label>
+              <label>Orders <input type="number" id="gen-orders" value="5000" min="20" max="20000" /></label>
+            </div>
+            <button class="btn btn-secondary" id="btn-generate">Regenerate Demo Data</button>
+            <div id="gen-result" class="status-note"></div>
+          </div>
+
+          <div class="card">
+            <h2>2. Execute PySpark Pipeline Stage</h2>
+            <p class="muted">Runs <code>python -m src.pipelines.run_all</code> on local Delta Lake and refreshes dashboard exports.</p>
+            <div class="form-row">
+              <label>Stage
+                <select id="run-stage">
+                  <option value="all">all (Bronze → Quality → Silver → Quality → Gold → Quality)</option>
+                  <option value="bronze">bronze (all 3 sources)</option>
+                  <option value="quality_bronze">quality_bronze</option>
+                  <option value="silver">silver (customers → orders → events)</option>
+                  <option value="quality_silver">quality_silver</option>
+                  <option value="gold">gold (daily_sales + customer_features)</option>
+                  <option value="quality_gold">quality_gold</option>
+                </select>
+              </label>
+              <label>Batch ID <input type="text" id="run-batch-id" value="ui_batch_001" /></label>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btn-run-stage">Run Pipeline Stage</button>
+              <span id="job-badge" class="pill pill-muted">Idle</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Execution Logs</h3>
+            <span class="hint" id="job-timing"></span>
+          </div>
+          <pre id="job-logs" class="log-box">No job executed in this session yet.</pre>
+        </div>
+
+        <div class="card">
+          <h3>Latest Data Quality Gate Results</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Stage</th>
+                  <th>Table</th>
+                  <th>Check</th>
+                  <th>Status</th>
+                  <th>Observed</th>
+                  <th>Threshold</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="quality-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
