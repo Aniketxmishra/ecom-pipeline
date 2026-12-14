@@ -1,0 +1,139 @@
+bundle:
+  name: ecom-pipeline
+
+variables:
+  env:
+    description: Target environment (dev or prod)
+    default: dev
+  alert_email:
+    description: Failure notification recipient
+    default: data-engineering-alerts@example.com
+
+resources:
+  jobs:
+    ecom_lakehouse_pipeline:
+      name: ecom-lakehouse-pipeline-${var.env}
+      schedule:
+        quartz_cron_expression: "0 0 2 * * ?"
+        timezone_id: UTC
+        pause_status: PAUSED
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+      max_concurrent_runs: 1
+      job_clusters:
+        - job_cluster_key: ecom_etl_cluster
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: i3.xlarge
+            num_workers: 2
+      tasks:
+        - task_key: bronze_customers
+          job_cluster_key: ecom_etl_cluster
+          spark_python_task:
+            python_file: ./src/pipelines/run_all.py
+            parameters: ["--stage", "bronze_customers", "--env", "${var.env}", "--batch-id", "{{job.run_id}}"]
+          max_retries: 2
+          min_retry_interval_millis: 60000
+        - task_key: bronze_orders
+          job_cluster_key: ecom_etl_cluster
+          spark_python_task:
+            python_file: ./src/pipelines/run_all.py
+            parameters: ["--stage", "bronze_orders", "--env", "${var.env}", "--batch-id", "{{job.run_id}}"]
+          max_retries: 2
+          min_retry_interval_millis: 60000
+        - task_key: bronze_events
+          job_cluster_key: ecom_etl_cluster
+          spark_python_task:
+            python_file: ./src/pipelines/run_all.py
+            parameters: ["--stage", "bronze_events", "--env", "${var.env}", "--batch-id", "{{job.run_id}}"]
+          max_retries: 2
+          min_retry_interval_millis: 60000
+        - task_key: quality_bronze
+          depends_on:
+            - task_key: bronze_customers
+            - task_key: bronze_orders
+            - task_key: bronze_events
+          job_cluster_key: ecom_etl_cluster
+          spark_python_task:
+            python_file: ./src/pipelines/run_all.py
+            parameters: ["--stage", "quality_bronze", "--env", "${var.env}", "--batch-id", "{{job.run_id}}"]
+        - task_key: silver_customers
+          depends_on:
+            - task_key: quality_bronze
+          job_cluster_key: ecom_etl_cluster
+          spark_python_task:
+            python_file: ./src/pipelines/run_all.py
+            parameters: ["--stage", "silver_customers", "--env", "${var.env}", "--batch-id", "{{job.run_id}}"]
+          max_retries: 2
+          min_retry_interval_millis: 60000
+        - task_key: silver_orders
+          depends_on:
+            - task_key: silver_customers
+          job_cluster_key: ecom_etl_cluster
+          spark_python_task:
+            python_file: ./src/pipelines/run_all.py
+            parameters: ["--stage", "silver_orders", "--env", "${var.env}", "--batch-id", "{{job.run_id}}"]
+          max_retries: 2
+          min_retry_interval_millis: 60000
+        - task_key: silver_events
+          depends_on:
+            - task_key: silver_customers
+            - task_key: silver_orders
+          job_cluster_key: ecom_etl_cluster
+          spark_python_task:
+            python_file: ./src/pipelines/run_all.py
+            parameters: ["--stage", "silver_events", "--env", "${var.env}", "--batch-id", "{{job.run_id}}"]
+          max_retries: 2
+          min_retry_interval_millis: 60000
+        - task_key: quality_silver
+          depends_on:
+            - task_key: silver_events
+          job_cluster_key: ecom_etl_cluster
+          spark_python_task:
+            python_file: ./src/pipelines/run_all.py
+            parameters: ["--stage", "quality_silver", "--env", "${var.env}", "--batch-id", "{{job.run_id}}"]
+        - task_key: gold_daily_sales
+          depends_on:
+            - task_key: quality_silver
+          job_cluster_key: ecom_etl_cluster
+          spark_python_task:
+            python_file: ./src/pipelines/run_all.py
+            parameters: ["--stage", "gold_daily_sales", "--env", "${var.env}", "--batch-id", "{{job.run_id}}"]
+          max_retries: 2
+          min_retry_interval_millis: 60000
+        - task_key: gold_customer_features
+          depends_on:
+            - task_key: quality_silver
+          job_cluster_key: ecom_etl_cluster
+          spark_python_task:
+            python_file: ./src/pipelines/run_all.py
+            parameters: ["--stage", "gold_customer_features", "--env", "${var.env}", "--batch-id", "{{job.run_id}}"]
+          max_retries: 2
+          min_retry_interval_millis: 60000
+        - task_key: quality_gold
+          depends_on:
+            - task_key: gold_daily_sales
+            - task_key: gold_customer_features
+          job_cluster_key: ecom_etl_cluster
+          spark_python_task:
+            python_file: ./src/pipelines/run_all.py
+            parameters: ["--stage", "quality_gold", "--env", "${var.env}", "--batch-id", "{{job.run_id}}"]
+
+targets:
+  dev:
+    mode: development
+    default: true
+    variables:
+      env: dev
+  prod:
+    mode: production
+    variables:
+      env: prod
+    resources:
+      jobs:
+        ecom_lakehouse_pipeline:
+          schedule:
+            quartz_cron_expression: "0 0 2 * * ?"
+            timezone_id: UTC
+            pause_status: UNPAUSED
